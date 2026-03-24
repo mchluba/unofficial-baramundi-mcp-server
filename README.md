@@ -98,7 +98,64 @@ Write tools are blocked unless `ALLOW_WRITE_OPERATIONS=true`.
   - Input: `query`
   - Output: matching software groups with device counts, host names, and seen versions
 
+## Getting Started
+
+### Prerequisites
+
+- Node.js >= 22.14.0
+- A baramundi gateway with bConnect API access
+- A client certificate for mTLS authentication
+
+### Setup
+
+```bash
+cd bms_mcp
+npm install
+cp .env.example .env
+# Edit .env with your baramundi gateway URL and certificate data
+npm run build
+npm start
+```
+
+### Client Certificate
+
+Use the included helper script to generate a client certificate:
+
+```powershell
+cd bms_mcp/scripts
+.\create-baramundi-client-cert.ps1
+```
+
+The script outputs Base64-encoded values for `BARAMUNDI_CLIENT_CERT_BASE64` and `BARAMUNDI_CLIENT_KEY_BASE64` — copy them into your `.env`. Upload the `.cer` file to your baramundi gateway.
+
+### Docker
+
+This project runs well as a Docker container (e.g. on AWS). No Dockerfile is included — build your own image based on `node:22-alpine`:
+
+```dockerfile
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY bms_mcp/package*.json ./
+RUN npm ci
+COPY bms_mcp/ ./
+RUN npm run build
+
+FROM node:22-alpine
+WORKDIR /app
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/package.json ./
+EXPOSE 3000
+CMD ["node", "dist/index.js"]
+```
+
+Pass your environment variables via `docker run --env-file .env` or your container orchestration platform.
+
 ## Notes
 
 - Secrets, customer URLs, certificates, and keys must stay in environment variables and must not be committed.
 - New functionality should be added as focused MCP tools.
+
+## License
+
+This project is licensed under the [Apache License 2.0](LICENSE).
