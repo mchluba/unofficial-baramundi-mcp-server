@@ -1,0 +1,37 @@
+.git/
+.gitignore
+.dockerignore
+
+# Secrets must only be injected at runtime through compose.yaml.
+.env
+.env.*
+certs/
+**/certs/
+*.cer
+*.crt
+*.key
+*.keystore
+*.jks
+*.p12
+*.pem
+*.pfx
+
+# Dependencies and generated output
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+build/
+coverage/
+*.log
+*.tsbuildinfo
+
+# The root project is the canonical Docker build context.
+mcp-server/
+
+# Local tooling and operating-system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini

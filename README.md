@@ -1,161 +1,154 @@
-# Unofficial baramundi MCP Server
+# baramundi MCP Server
 
-This repository contains an unofficial MCP server for baramundi.
-It is a focused integration layer for LLM-driven workflows around endpoints, jobs, updates, and software inventory.
+> [!IMPORTANT]
+> This is an unofficial community project. It is not affiliated with, endorsed
+> by, or maintained by baramundi software GmbH.
 
-This project is unofficial. It is not affiliated with, endorsed by, or maintained by baramundi.
-I am not part of baramundi and have no official relationship with the company. I am simply a customer and a fan.
+## WARNING
 
-## Technical Overview
+By default, this project ignores gateway CA validation (`BARAMUNDI_IGNORE_GATEWAY_CA=true`).
+Use this only in controlled environments. Set it to `false` once proper CA trust is configured.
+You can also provide `BARAMUNDI_GATEWAY_CA_BASE64` to enable TLS verification using a custom CA.
 
-- Runtime: Node.js
-- Language: TypeScript
-- Transport: Streamable HTTP
-- Protocol: Model Context Protocol (MCP)
-- Authentication: mTLS via environment variables
-- Configuration: `.env`
-- Startup behavior: the server performs real baramundi read checks before accepting requests
-- Design: use-case oriented MCP tools instead of a raw API mirror
+TypeScript-based MCP server that exposes baramundi bConnect v2 operations as MCP tools with a fixed operation catalog embedded in code.
+
+Transport mode: Streamable HTTP only (stdio removed).
+
+## Features
+
+- Uses a fixed, hardcoded operation catalog in `src/operations.ts`
+- Auto-registers one MCP tool per OpenAPI operation (`baramundi_<module>_<operationId>`)
+- Uses client certificate authentication for gateway calls (mTLS)
+- Write methods are blocked by default (`ALLOW_WRITE_OPERATIONS=false`)
+
+## Requirements
+
+- Docker Desktop or Docker Engine with Docker Compose (recommended)
+- Node.js 20+ (only required when running without Docker)
+- Access to baramundi Gateway / bConnect v2 endpoint
+- Client certificate material for internet access
 
 ## Configuration
 
-Required environment variables:
+Copy `.env.example` to `.env` and set at least:
 
 - `BARAMUNDI_SERVER_URL`
-- `BARAMUNDI_CLIENT_CERT_BASE64`
-- `BARAMUNDI_CLIENT_KEY_BASE64`
+- `BARAMUNDI_CLIENT_CERT_BASE64` + `BARAMUNDI_CLIENT_KEY_BASE64`
 
-Optional environment variables:
+### Add the client certificate to `.env`
 
-- `BARAMUNDI_IGNORE_GATEWAY_CA`
-- `BARAMUNDI_GATEWAY_CA_BASE64`
-- `ALLOW_WRITE_OPERATIONS`
-- `MCP_HTTP_HOST`
-- `MCP_HTTP_PORT`
-- `MCP_HTTP_PATH`
+The values in `.env` must be single-line Base64 strings. Do not paste the PEM
+text, the `-----BEGIN ...-----` / `-----END ...-----` lines, or line breaks
+directly into `.env`.
 
-Write tools are blocked unless `ALLOW_WRITE_OPERATIONS=true`.
-
-## Available MCP Tools
-
-- `find_windows_devices`
-  - Input: search value or fragment
-  - Output: unique Windows host names
-
-- `get_windows_device_details`
-  - Input: `HOSTNAME/DISPLAYNAME` or fragment
-  - Output: matching Windows devices with overview, hardware, network, variables, and Windows Update status
-
-- `get_windows_device_installed_software`
-  - Input: `HOSTNAME/DISPLAYNAME` or fragment
-  - Output: installed software for matching Windows devices
-
-- `get_windows_device_variables`
-  - Input: `HOSTNAME/DISPLAYNAME` or fragment
-  - Output: variables for matching Windows devices
-
-- `get_windows_device_jobs`
-  - Input: `HOSTNAME/DISPLAYNAME` or fragment
-  - Output: job instances for matching Windows devices
-
-- `find_windows_devices_with_missing_updates`
-  - Input: none
-  - Output: Windows devices with missing critical, security, or other updates
-
-- `find_devices_with_update_problems`
-  - Input: optional exact logical group name or logical group ID
-  - Output: Windows devices with missing, blocked, deferred, or otherwise problematic update states
-
-- `find_devices_by_variable`
-  - Input: exact `variableName`, optional exact `value`
-  - Output: devices where that endpoint variable is set
-
-- `find_job_definitions`
-  - Input: `query`, optional `folderQuery`
-  - Output: matching job definitions with folder context
-
-- `find_job_definitions_by_folder`
-  - Input: exact folder name or exact full folder path
-  - Output: all job definitions in that folder and its subfolders
-
-- `get_job_instances_for_job_definition`
-  - Input: `jobDefinitionId`
-  - Output: job instances for the selected job definition
-
-- `start_windows_job_definition_on_devices`
-  - Input: `jobDefinitionId`, exact `hostNames[]`, optional `startIfAlreadyAssigned`
-  - Output: per-device job assignment/start result
-
-- `control_job_instance`
-  - Input: `jobInstanceId`, `action`
-  - Output: refreshed job instance state after `start`, `stop`, or `resume`
-
-- `list_installed_windows_software_catalog`
-  - Input: none
-  - Output: aggregated Windows software catalog grouped by vendor and name
-
-- `find_installed_windows_software`
-  - Input: `query`
-  - Output: matching software groups with device counts, host names, and seen versions
-
-## Getting Started
-
-### Prerequisites
-
-- Node.js >= 22.14.0
-- A baramundi gateway with bConnect API access
-- A client certificate for mTLS authentication
-
-### Setup
-
-```bash
-cd bms_mcp
-npm install
-cp .env.example .env
-# Edit .env with your baramundi gateway URL and certificate data
-npm run build
-npm start
-```
-
-### Client Certificate
-
-Use the included helper script to generate a client certificate:
+Encode the complete certificate and private-key files in PowerShell:
 
 ```powershell
-cd bms_mcp/scripts
-.\create-baramundi-client-cert.ps1
+$certBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("certs\bConnect-internet-client.crt"))
+$keyBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("certs\bConnect-internet-client.key"))
+
+"BARAMUNDI_CLIENT_CERT_BASE64=$certBase64"
+"BARAMUNDI_CLIENT_KEY_BASE64=$keyBase64"
 ```
 
-The script outputs Base64-encoded values for `BARAMUNDI_CLIENT_CERT_BASE64` and `BARAMUNDI_CLIENT_KEY_BASE64` — copy them into your `.env`. Upload the `.cer` file to your baramundi gateway.
+Copy the two output lines into `.env`. They will look like this, without
+certificate headers and without quotation marks:
 
-### Docker
-
-This project runs well as a Docker container (e.g. on AWS). No Dockerfile is included — build your own image based on `node:22-alpine`:
-
-```dockerfile
-FROM node:22-alpine AS build
-WORKDIR /app
-COPY bms_mcp/package*.json ./
-RUN npm ci
-COPY bms_mcp/ ./
-RUN npm run build
-
-FROM node:22-alpine
-WORKDIR /app
-COPY --from=build /app/dist ./dist
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/package.json ./
-EXPOSE 3000
-CMD ["node", "dist/index.js"]
+```dotenv
+BARAMUNDI_CLIENT_CERT_BASE64=LS0tLS1CRUdJTi...
+BARAMUNDI_CLIENT_KEY_BASE64=LS0tLS1CRUdJTi...
 ```
 
-Pass your environment variables via `docker run --env-file .env` or your container orchestration platform.
+Alternatively, run `./create-baramundi-client-cert.ps1`; the script generates
+the files and prints both ready-to-copy `.env` lines. Keep the private key and
+the resulting Base64 value secret.
 
-## Notes
+Optional:
 
-- Secrets, customer URLs, certificates, and keys must stay in environment variables and must not be committed.
-- New functionality should be added as focused MCP tools.
+- `MCP_HTTP_HOST`, `MCP_HTTP_PORT`, `MCP_HTTP_PATH`
+- `BARAMUNDI_GATEWAY_CA_BASE64` (Base64-encoded CA certificate)
+- `BARAMUNDI_IGNORE_GATEWAY_CA=false` (recommended once CA trust is available)
+- `ALLOW_WRITE_OPERATIONS=true`
+- `REQUEST_TIMEOUT_MS`
 
-## License
+## Run with Docker Compose (recommended)
 
-This project is licensed under the [Apache License 2.0](LICENSE).
+From the project root, create the local environment file:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+On Linux or macOS, use:
+
+```bash
+cp .env.example .env
+```
+
+Open `.env` and enter the server URL, client certificate and private key as
+described above. Keep `MCP_HTTP_HOST=0.0.0.0` so the service is reachable
+through Docker's port mapping.
+
+Build and start the complete stack in the background:
+
+```bash
+docker compose up --build -d
+```
+
+The MCP endpoint is then available locally at:
+
+`http://localhost:3001/mcp`
+
+If `MCP_HTTP_PORT` is changed in `.env`, use that port instead. The provided
+Compose stack binds the port to `127.0.0.1`, so it is not exposed to other
+devices on the local network.
+
+Useful commands:
+
+```bash
+# Follow server logs
+docker compose logs -f server
+
+# Show container status
+docker compose ps
+
+# Rebuild and restart after code changes
+docker compose up --build -d
+
+# Stop and remove the stack
+docker compose down
+```
+
+The `.env` file is passed to the container at runtime and is excluded from both
+Git and the Docker image.
+
+## Run without Docker
+
+```bash
+npm install
+npm run build
+npm run start
+```
+
+Default MCP endpoint for local clients:
+
+`http://localhost:3001/mcp`
+
+For development:
+
+```bash
+npm run dev
+```
+
+## baramundi Gateway setup (from guide)
+
+1. In bMS, enable bConnect module and `Allow calls via Gateway (v2)`.
+2. Create a minimal security profile for certificate access.
+3. Import the generated client certificate public key (`.cer`) under certificate management.
+4. Assign the profile in security management and enable internet access for that certificate.
+5. Restart baramundi Server and Gateway.
+6. Ensure calling clients trust `bMD Certificate Authority`.
+
+## Safety
+
+This server exposes many API operations. Keep `ALLOW_WRITE_OPERATIONS=false` until you explicitly need write calls.
