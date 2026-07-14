@@ -43,6 +43,38 @@ function setCorsHeaders(res: ServerResponse): void {
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS");
 }
 
+function normalizeString(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+
+  const trimmed = value.trim();
+  return trimmed.length ? trimmed : undefined;
+}
+
+function buildOperationToolDescription(operation: (typeof OPERATIONS)[number]): string {
+  const summary = normalizeString(operation.summary) ?? normalizeString(operation.description) ?? "baramundi API operation.";
+  const parts = [summary, `HTTP ${operation.method} /${operation.module}${operation.path}.`];
+
+  if (operation.pathParams.length > 0) {
+    parts.push(`Path params: ${operation.pathParams.join(", ")}.`);
+  }
+
+  if (operation.queryParams.length > 0) {
+    parts.push(`Query params: ${operation.queryParams.join(", ")}.`);
+  }
+
+  if (operation.hasBody) {
+    parts.push("Accepts a JSON request body.");
+  }
+
+  if (operation.originalToolName && operation.originalToolName !== operation.toolName) {
+    parts.push(`Original baramundi tool name: ${operation.originalToolName}.`);
+  }
+
+  return parts.join(" ");
+}
+
 function sendJsonRpcError(res: ServerResponse, statusCode: number, message: string): void {
   setCorsHeaders(res);
   res.statusCode = statusCode;
@@ -88,15 +120,16 @@ function createMcpServer(client: BaramundiClient, config: ReturnType<typeof getC
   };
 
   server.registerTool(
-    "baramundi_health",
+    "health",
     {
       description: "Returns loaded schema/tool information and runtime config summary."
     },
     async () => {
-      logEvent("tool.call", { tool: "baramundi_health" });
+      logEvent("tool.call", { tool: "health" });
       return jsonResult({
         status: "ok",
         loadedTools: operations.length,
+        renamedTools: operations.filter((operation) => operation.originalToolName).length,
         allowWriteOperations: config.allowWriteOperations,
         serverUrl: config.serverUrl,
         hasApiKey: Boolean(config.apiKey),
@@ -108,15 +141,16 @@ function createMcpServer(client: BaramundiClient, config: ReturnType<typeof getC
   );
 
   server.registerTool(
-    "baramundi_list_operations",
+    "list_operations",
     {
-      description: "Lists all generated baramundi tools with HTTP method and path."
+      description: "Lists all generated MCP tools with current tool name, original baramundi name, HTTP method, and route."
     },
     async () => {
-      logEvent("tool.call", { tool: "baramundi_list_operations" });
+      logEvent("tool.call", { tool: "list_operations" });
       return jsonResult(
         operations.map((op) => ({
           toolName: op.toolName,
+          originalToolName: op.originalToolName ?? op.toolName,
           method: op.method,
           path: `/${op.module}${op.path}`,
           operationId: op.operationId
@@ -129,7 +163,7 @@ function createMcpServer(client: BaramundiClient, config: ReturnType<typeof getC
     server.registerTool(
       operation.toolName,
       {
-        description: operation.description,
+        description: buildOperationToolDescription(operation),
         inputSchema: argsSchema
       },
       async (args: CallArgs) => {

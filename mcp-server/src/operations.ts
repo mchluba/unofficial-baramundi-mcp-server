@@ -1,6 +1,83 @@
 import { OperationDefinition } from "./types.js";
 
-export const OPERATIONS: OperationDefinition[] = [
+const MAX_TOOL_NAME_LENGTH = 60;
+const TOOL_NAME_PREFIX = "baramundi_";
+
+const TOOL_NAME_REPLACEMENTS: ReadonlyArray<readonly [string, string]> = [
+  ["maintenancewindowforlogicalgroupbyid", "mwforlgid"],
+  ["cancelscheduledrestartbaramundimanagementserver", "cancelschedrestartbms"],
+  ["patchlocaladminusercredentialsforwindowsendpointid", "patchlocaladmincredsforweid"],
+  ["getlocaladminusercredentialsbywindowsendpointid", "getlocaladmincredsbyweid"],
+  ["getmicrosoftdefenderthreatsbywindowsendpointid", "getmsdefthreatsbyweid"],
+  ["getmicrosoftdefenderthreatsbylogicalgroupid", "getmsdefthreatsbylgid"],
+  ["getmicrosoftdefenderstatesbywindowsendpointid", "getmsdefstatesbyweid"],
+  ["getbitlockerstatesbywindowsendpointid", "getbitlockerstatesbyweid"],
+  ["getinstalledwindowssoftwarebyuniversaldynamicgroupid", "getinstalledwinsoftbyudgid"],
+  ["getinstalledwindowssoftwarebylogicalgroupid", "getinstalledwinsoftbylgid"],
+  ["getvariableinstancesbywindowsapplicationid", "getvarinstancesbywaid"],
+  ["getvariableinstancesbywindowsjobdefinitonid", "getvarinstancesbywjdid"],
+  ["getindustrialendpointsbyuniversaldynamicgroupid", "getindustrialendpointsbyudgid"],
+  ["universaldynamicgroupid", "udgid"]
+];
+
+function buildToolNameHash(input: string): string {
+  let hash = 0;
+
+  for (const char of input) {
+    hash = (hash * 33 + char.charCodeAt(0)) >>> 0;
+  }
+
+  return hash.toString(36).slice(0, 6);
+}
+
+export function normalizeToolName(toolName: string): string {
+  let shortened = toolName.startsWith(TOOL_NAME_PREFIX) ? toolName.slice(TOOL_NAME_PREFIX.length) : toolName;
+  for (const [from, to] of TOOL_NAME_REPLACEMENTS) {
+    shortened = shortened.replace(from, to);
+  }
+
+  if (shortened.length <= MAX_TOOL_NAME_LENGTH) {
+    return shortened;
+  }
+
+  if (shortened.length > MAX_TOOL_NAME_LENGTH) {
+    const hash = buildToolNameHash(toolName);
+    shortened = `${shortened.slice(0, MAX_TOOL_NAME_LENGTH - hash.length - 1)}_${hash}`;
+  }
+
+  return shortened;
+}
+
+function normalizeOperations(operations: OperationDefinition[]): OperationDefinition[] {
+  const seenToolNames = new Map<string, string>();
+
+  return operations.map((operation) => {
+    const normalizedToolName = normalizeToolName(operation.toolName);
+
+    if (normalizedToolName.length > MAX_TOOL_NAME_LENGTH) {
+      throw new Error(`Tool name exceeds ${MAX_TOOL_NAME_LENGTH} characters: ${normalizedToolName}`);
+    }
+
+    const existing = seenToolNames.get(normalizedToolName);
+    if (existing && existing !== operation.toolName) {
+      throw new Error(`Duplicate normalized tool name '${normalizedToolName}' for '${existing}' and '${operation.toolName}'.`);
+    }
+
+    seenToolNames.set(normalizedToolName, operation.toolName);
+
+    if (normalizedToolName === operation.toolName) {
+      return operation;
+    }
+
+    return {
+      ...operation,
+      toolName: normalizedToolName,
+      originalToolName: operation.toolName
+    };
+  });
+}
+
+const RAW_OPERATIONS: OperationDefinition[] = [
   {
     "toolName": "baramundi_activedirectory_getadgroups",
     "module": "activedirectory",
@@ -3839,3 +3916,5 @@ export const OPERATIONS: OperationDefinition[] = [
     "hasBody": false
   }
 ];
+
+export const OPERATIONS: OperationDefinition[] = normalizeOperations(RAW_OPERATIONS);

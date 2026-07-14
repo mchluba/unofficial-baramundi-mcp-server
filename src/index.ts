@@ -6,7 +6,7 @@ import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { BaramundiClient } from "./baramundi-client.js";
 import { getConfig } from "./config.js";
-import { OPERATIONS } from "./operations.js";
+import { normalizeToolName, OPERATIONS } from "./operations.js";
 import { CallArgs, Primitive } from "./types.js";
 
 function logEvent(event: string, fields: Record<string, unknown>): void {
@@ -92,13 +92,13 @@ function buildEndpointPathArgs(id: string | number, pathParams: string[]): Recor
 
 function buildNextCalls(operations: typeof OPERATIONS, id: string | number) {
   const preferredTools = new Set([
-    "baramundi_endpoints_getendpoint",
-    "baramundi_endpoints_getwindowsendpoint",
-    "baramundi_updatemanagement_getwindowsendpoint",
-    "baramundi_operatingsystems_getwindowsendpoint",
-    "baramundi_defensecontrol_getmicrosoftdefenderstatesbywindowsendpointid",
-    "baramundi_defensecontrol_getbitlockerstatesbywindowsendpointid"
-  ]);
+    "endpoints_getendpoint",
+    "endpoints_getwindowsendpoint",
+    "updatemanagement_getwindowsendpoint",
+    "operatingsystems_getwindowsendpoint",
+    "defensecontrol_getmicrosoftdefenderstatesbywindowsendpointid",
+    "defensecontrol_getbitlockerstatesbywindowsendpointid"
+  ].map(normalizeToolName));
 
   return operations
     .filter((operation) => operation.method === "GET")
@@ -182,6 +182,29 @@ function setCorsHeaders(res: ServerResponse): void {
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS");
 }
 
+function buildOperationToolDescription(operation: (typeof OPERATIONS)[number]): string {
+  const summary = normalizeString(operation.summary) ?? normalizeString(operation.description) ?? "baramundi API operation.";
+  const parts = [summary, `HTTP ${operation.method} /${operation.module}${operation.path}.`];
+
+  if (operation.pathParams.length > 0) {
+    parts.push(`Path params: ${operation.pathParams.join(", ")}.`);
+  }
+
+  if (operation.queryParams.length > 0) {
+    parts.push(`Query params: ${operation.queryParams.join(", ")}.`);
+  }
+
+  if (operation.hasBody) {
+    parts.push("Accepts a JSON request body.");
+  }
+
+  if (operation.originalToolName && operation.originalToolName !== operation.toolName) {
+    parts.push(`Original baramundi tool name: ${operation.originalToolName}.`);
+  }
+
+  return parts.join(" ");
+}
+
 function sendJsonRpcError(res: ServerResponse, statusCode: number, message: string): void {
   setCorsHeaders(res);
   res.statusCode = statusCode;
@@ -228,15 +251,16 @@ function createMcpServer(client: BaramundiClient, config: ReturnType<typeof getC
   };
 
   server.registerTool(
-    "baramundi_health",
+    "health",
     {
       description: "Returns loaded schema/tool information and runtime config summary."
     },
     async () => {
-      logEvent("tool.call", { tool: "baramundi_health" });
+      logEvent("tool.call", { tool: "health" });
       return jsonResult({
         status: "ok",
         loadedTools: operations.length,
+        renamedTools: operations.filter((operation) => operation.originalToolName).length,
         allowWriteOperations: config.allowWriteOperations,
         serverUrl: config.serverUrl,
         hasApiKey: Boolean(config.apiKey),
@@ -248,15 +272,16 @@ function createMcpServer(client: BaramundiClient, config: ReturnType<typeof getC
   );
 
   server.registerTool(
-    "baramundi_list_operations",
+    "list_operations",
     {
-      description: "Lists all generated baramundi tools with HTTP method and path."
+      description: "Lists all generated MCP tools with current tool name, original baramundi name, HTTP method, and route."
     },
     async () => {
-      logEvent("tool.call", { tool: "baramundi_list_operations" });
+      logEvent("tool.call", { tool: "list_operations" });
       return jsonResult(
         operations.map((op) => ({
           toolName: op.toolName,
+          originalToolName: op.originalToolName ?? op.toolName,
           method: op.method,
           path: `/${op.module}${op.path}`,
           operationId: op.operationId
@@ -266,7 +291,7 @@ function createMcpServer(client: BaramundiClient, config: ReturnType<typeof getC
   );
 
   server.registerTool(
-    "baramundi_resolve_endpoint",
+    "resolve_endpoint",
     {
       description:
         "Resolves one or more endpoint IDs from hostname/display name so follow-up tools can query endpoint-specific modules.",
@@ -291,11 +316,11 @@ function createMcpServer(client: BaramundiClient, config: ReturnType<typeof getC
         });
       }
 
-      const getEndpointsOperation = operationByToolName.get("baramundi_endpoints_getendpoints");
+      const getEndpointsOperation = operationByToolName.get("endpoints_getendpoints");
       if (!getEndpointsOperation) {
         return jsonResult({
           resolved: false,
-          reason: "Required operation 'baramundi_endpoints_getendpoints' is not available.",
+          reason: "Required operation 'endpoints_getendpoints' is not available.",
           matches: []
         });
       }
@@ -397,7 +422,7 @@ function createMcpServer(client: BaramundiClient, config: ReturnType<typeof getC
     server.registerTool(
       operation.toolName,
       {
-        description: operation.description,
+        description: buildOperationToolDescription(operation),
         inputSchema: argsSchema
       },
       async (args: CallArgs) => {
@@ -448,7 +473,7 @@ function createMcpServer(client: BaramundiClient, config: ReturnType<typeof getC
                 query: normalizedArgs.query ?? {}
               },
               hint:
-                "Resolve endpoint first via baramundi_resolve_endpoint and reuse one entry from matches[0].nextCalls with args.path unchanged."
+                "Resolve endpoint first via resolve_endpoint and reuse one entry from matches[0].nextCalls with args.path unchanged."
             });
           }
 

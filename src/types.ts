@@ -2,6 +2,7 @@ export type Primitive = string | number | boolean | null;
 
 export interface OperationDefinition {
   toolName: string;
+  originalToolName?: string;
   module: string;
   method: string;
   path: string;

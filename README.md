@@ -17,7 +17,7 @@ Transport mode: Streamable HTTP only (stdio removed).
 ## Features
 
 - Uses a fixed, hardcoded operation catalog in `src/operations.ts`
-- Auto-registers one MCP tool per OpenAPI operation (`baramundi_<module>_<operationId>`)
+- Auto-registers one MCP tool per OpenAPI operation, strips the `baramundi_` prefix, and shortens names to max. 60 characters when required
 - Uses client certificate authentication for gateway calls (mTLS)
 - Write methods are blocked by default (`ALLOW_WRITE_OPERATIONS=false`)
 
