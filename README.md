@@ -99,9 +99,19 @@ The MCP endpoint is then available locally at:
 
 `http://localhost:3001/mcp`
 
+From another device, connect using the Docker host's IP address or DNS name:
+
+`http://<docker-host-ip>:3001/mcp`
+
 If `MCP_HTTP_PORT` is changed in `.env`, use that port instead. The provided
-Compose stack binds the port to `127.0.0.1`, so it is not exposed to other
-devices on the local network.
+Compose stack binds the port to `0.0.0.0`, making it available on every host
+network interface. `0.0.0.0` is a listen address and must not be used as the
+client URL.
+
+> [!WARNING]
+> The MCP server does not provide inbound authentication. Restrict access with
+> a firewall, VPN, or authenticated reverse proxy. Do not expose the port
+> directly to the public internet.
 
 Useful commands:
 

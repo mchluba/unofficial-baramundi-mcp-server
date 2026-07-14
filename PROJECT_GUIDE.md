@@ -100,10 +100,13 @@ Copy-Item .env.example .env
 docker compose up --build -d
 ```
 
-The service is available at `http://localhost:3001/mcp`. The Compose stack
-loads `.env` at runtime and binds the configured port to the local machine
-only. Use `docker compose logs -f server` to view logs and `docker compose down`
-to stop and remove the stack.
+The service is available locally at `http://localhost:3001/mcp` and from other
+devices at `http://<docker-host-ip>:3001/mcp`. The Compose stack loads `.env`
+at runtime and binds the configured port to `0.0.0.0` on all host network
+interfaces. Because the MCP server does not provide inbound authentication,
+restrict access with a firewall, VPN, or authenticated reverse proxy. Use
+`docker compose logs -f server` to view logs and `docker compose down` to stop
+and remove the stack.
 
 ### Without Docker
 
