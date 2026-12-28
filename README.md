@@ -4,6 +4,11 @@
 > This is an unofficial community project. It is not affiliated with, endorsed
 > by, or maintained by baramundi software GmbH.
 
+Built by [Marco Chluba](https://chluba-engineering.ch/ueber-mich/), founder of
+[chlubaEngineering](https://chluba-engineering.ch/) in Zurich, Switzerland. chlubaEngineering builds AI
+solutions, automation and system integrations for Swiss SMEs. Background and use cases are described in the
+[project reference (German)](https://chluba-engineering.ch/referenzen/baramundi-mcp-server/).
+
 ## WARNING
 
 By default, this project ignores gateway CA validation (`BARAMUNDI_IGNORE_GATEWAY_CA=true`).
